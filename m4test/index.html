@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>救災訓練 TEST 收件</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; background: #edf3f3; color: #102625; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(100% - 2rem, 46rem); margin: clamp(1.5rem, 8vw, 5rem) auto; }
+  h1 { margin: 0 0 1rem; font-size: clamp(1.6rem, 4vw, 2.4rem); }
+  h2 { margin-top: 0; font-size: 1.28rem; }
+  section { background: #fff; border: 1px solid #b8cecc; margin: 1rem 0; padding: clamp(1rem, 4vw, 1.7rem); border-radius: 14px; }
+  p { line-height: 1.5; }
+  form { display: grid; gap: 1rem; }
+  label { display: grid; gap: 0.4rem; font-weight: 650; }
+  input, select, button { font: inherit; min-height: 44px; }
+  input, select { width: 100%; background: #fff; padding: .58rem; border: 1px solid #66827e; border-radius: 7px; }
+  button { border: 1px solid #0b6155; background: #0b6155; color: #fff; padding: .6rem 1rem; border-radius: 7px; font-weight: 650; }
+  button.secondary { background: #fff; color: #0b6155; }
+  button:disabled { opacity: .55; }
+  :focus-visible { outline: 3px solid #be630e; outline-offset: 2px; }
+  .actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+  #message { min-height: 1.75rem; }
+  #message[data-error="true"] { color: #9c2a15; }
+  table { border-collapse: collapse; width: 100%; margin: .8rem 0; }
+  th, td { text-align: left; padding: .55rem 0; border-bottom: 1px solid #d7e4e2; overflow-wrap: anywhere; }
+  [hidden] { display: none; }
+  article {border-top:1px solid #c4dad7;padding:1rem 0;line-height:1.55}
+  #hub {overflow-wrap:anywhere}
+  #hub h2 {margin:1.4rem 0 .8rem}
+  #hub strong {color:#126056}
+  #hub h3 {margin:.45rem 0}
+  #hub label {margin:.8rem 0;min-width:0}
+  #hub textarea {font:inherit;min-height:6rem;padding:.6rem}
+  #hub button {cursor:pointer}
+  #views button:not([aria-pressed=true]) {background:white;color:#0b6155}
+  #period,.actions {align-items:center}
+  #period:not([hidden]) {display:flex;flex-wrap:wrap}
+  #period input {min-width:0}
+  #output .actions {margin:.7rem 0 1.25rem}
+  #output select {max-width:14rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>救災訓練 TEST 收件</h1>
+  <section id="login">
+    <p>請使用已登記的 Google 帳號。上傳僅接受指定的合成 WAV。</p>
+    <p id="lineNote" hidden>你現在用的是 LINE 內建瀏覽器，Google 可能不讓這裡登入。請按下方連結，改用手機瀏覽器開啟。<br><a id="lineLink" href="#">用手機瀏覽器開啟</a></p>
+    <button id="signin" type="button">使用 Google 登入</button>
+    <p>卡住怎麼辦：按「使用 Google 登入」後，在 Google 畫面選你登記的帳號。若顯示「此 Google 帳號未登記」，請回這頁換帳號再登入；其他狀況請把畫面截圖傳給負責人。</p>
+  </section>
+  <section id="hub" hidden>
+    <nav id="views" class="actions" aria-label="授權功能"></nav>
+    <form id="period" hidden>
+      <label>起日<input type="date" id="since"></label>
+      <label>迄日<input type="date" id="until"></label>
+      <button type="submit">套用日期</button>
+    </form>
+    <div id="output" aria-live="polite"></div>
+  </section>
+  <section id="upload" hidden>
+    <form id="form">
+      <label>場次識別碼<input id="event" value="TEST-M3-WEB-1207-A01" autocomplete="off" required></label>
+      <label>場次類型<select id="type"><option>訓練</option><option>去識別檢討</option></select></label>
+      <label>合成 WAV 檔案<input id="files" type="file" accept=".wav,audio/wav" multiple></label>
+      <div class="actions"><button type="submit">送出選取檔案</button><button class="secondary" id="read" type="button">查詢場次回執</button></div>
+    </form>
+  </section>
+  <p id="message" role="status" aria-live="polite"></p>
+  <section id="receipt" hidden>
+    <h2>場次回執</h2>
+    <p id="summary"></p>
+    <table><thead><tr><th>檔案</th><th>狀態</th></tr></thead><tbody id="rows"></tbody></table>
+  </section>
+  <section id="worker" hidden>
+    <h2>本機轉錄結果</h2>
+    <form id="workerForm"><label>已簽章的轉錄結果<input id="result" type="file" accept=".json,application/json" required></label>
+    <div class="actions"><button type="submit">提交結果並確認入庫</button></div></form>
+  </section>
+  <section id="review" hidden>
+    <h2>指定複核</h2>
+    <p id="reviewTitle"></p>
+    <p id="reviewItem"></p>
+    <form id="reviewForm" hidden>
+      <label>排除理由<input id="reviewReason" maxlength="200" required></label>
+      <div class="actions"><button type="submit">確認排除 R-02</button></div>
+    </form>
+    <p id="reviewAudit"></p>
+    <button class="secondary" id="reviewRead" type="button">查詢複核紀錄</button>
+  </section>
+</main>
+<script src="login.js"></script>
+<script>
+  const el = id => document.getElementById(id);
+  const API = 'https://script.google.com/macros/s/AKfycbzfiOw1iD_8RIBDvH7p52taZrheTqqMlMYt2BU0k40iq7drCEFd1NaMsteGzaV5d16T/exec';
+  async function $(fn, ...args) {
+    let response;
+    try {
+      response = await fetch(API, { method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) });
+    } catch (_error) { throw new Error('連不上系統，請確認網路後再試一次。'); }
+    if (!response.ok) throw new Error('系統暫時無法回應，請稍後再試一次。');
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.error);
+    return data.result;
+  }
+  let token;
+  function message(text, error = false) {
+    el('message').textContent = text;
+    el('message').dataset.error = String(error);
+  }
+  function id() { return el('event').value.trim().toUpperCase(); }
+  function show({ receipt, pendingCount }) {
+    el('summary').textContent = receipt.eventId + '　' + receipt.status + (pendingCount ? '　待核 ' + pendingCount + ' 筆' : '');
+    el('rows').replaceChildren(...receipt.files.map(file => {
+      const row = document.createElement('tr');
+      for (const value of [file.name, file.status]) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.append(cell);
+      }
+      return row;
+    }));
+    el('receipt').hidden = false;
+    el('worker').hidden = false;
+  }
+  async function perform(button, action) {
+    button.disabled = true;
+    try { await action(); } catch (error) { message(error.message, true); } finally { button.disabled = false; }
+  }
+  async function enter(session) {
+    token = session;
+    const modes = await $('readM4Capabilities', token);
+    sessionStorage.setItem('m4session', token);
+    el('login').hidden = true;
+    mountM4(modes.pages)
+    el('upload').hidden = !modes.upload;
+    el('review').hidden = !modes.review;
+    message('已登入。');
+    if (modes.review) await refreshReview();
+    if (modes.upload) el('event').focus();
+  }
+  el('signin').addEventListener('click', () => perform(el('signin'), async () => {
+    const request = await $('beginM3Login');
+    sessionStorage.setItem('m4login', JSON.stringify({ state: request.state, browserKey: request.browserKey }));
+    message('正在前往 Google 登入…');
+    location.assign(request.url);
+  }));
+  async function startPage() {
+    if (M4Login.isLineApp(navigator.userAgent)) {
+      el('lineLink').href = M4Login.externalBrowserUrl(location.href);
+      el('lineNote').hidden = false;
+    }
+    let callback;
+    try {
+      callback = M4Login.readCallback(location.search, sessionStorage.getItem('m4login'));
+    } catch (error) {
+      history.replaceState(null, '', location.pathname);
+      sessionStorage.removeItem('m4login');
+      return message(error.message, true);
+    }
+    if (callback) {
+      history.replaceState(null, '', location.pathname);
+      sessionStorage.removeItem('m4login');
+      el('signin').disabled = true;
+      message('正在確認 Google 帳號…');
+      try {
+        await $('completeM3Login', callback.state, callback.code);
+        const session = await $('finishM3Login', callback.state, callback.browserKey);
+        if (!session) throw new Error('登入未完成，請重新按「使用 Google 登入」。');
+        await enter(session);
+      } catch (error) { message(error.message, true); } finally { el('signin').disabled = false; }
+      return;
+    }
+    const saved = sessionStorage.getItem('m4session');
+    if (saved) {
+      try { await enter(saved); } catch (_error) { sessionStorage.removeItem('m4session'); message('登入已過期，請重新登入。'); }
+    }
+  }
+  function readBytes(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('無法讀取所選檔案'));
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.readAsDataURL(file);
+    });
+  }
+  el('form').addEventListener('submit', event => {
+    event.preventDefault();
+    perform(event.submitter, async () => {
+      const selected = [...el('files').files];
+      if (!selected.length || selected.length > 2) throw new Error('請選擇一至兩個指定的合成檔。');
+      if (selected.some(file => file.size > 225000)) throw new Error('所選檔案超出 TEST 音檔大小。');
+      const payload = await Promise.all(selected.map(async file => ({ bytes: await readBytes(file) })));
+      show({ receipt: await $('submitM3Files', token, id(), el('type').value, payload) });
+      message('場次回執已更新。');
+    });
+  });
+  el('read').addEventListener('click', () => perform(el('read'), async () => {
+    show(await $('readM3Receipt', token, id()));
+    message('已讀取場次回執。');
+  }));
+  el('workerForm').addEventListener('submit', event => {
+    event.preventDefault();
+    perform(event.submitter, async () => {
+      const file = el('result').files[0];
+      if (!file || file.size > 20000) throw new Error('請選擇已簽章的 TEST 轉錄結果。');
+      const { payload, signature } = JSON.parse(await file.text());
+      show(await $('reportM3Result', token, id(), payload, signature));
+      message('已讀回處理結果。');
+    });
+  });
+  function showReview({ eventId, id, pending, audit }) {
+    el('reviewTitle').textContent = eventId + ' ／ ' + id;
+    el('reviewItem').textContent = pending ? '待核：' + pending.topic + ' — ' + pending.summary + '（' +
+      pending.timecodes.map(t => t.from.toFixed(3) + '–' + t.to.toFixed(3) + ' 秒').join('、') + '）' : '目前無待核項目。';
+    el('reviewForm').hidden = !pending;
+    el('reviewAudit').textContent = audit.map(a => [a.action, a.actor, a.time, a.reason].join(' ／ ')).join('。');
+  }
+  async function refreshReview() { showReview(await $('readM4Review', token)); }
+  el('reviewRead').addEventListener('click', () => perform(el('reviewRead'), refreshReview));
+  el('reviewForm').addEventListener('submit', event => {
+    event.preventDefault();
+    perform(event.submitter, async () => {
+      showReview(await $('submitM4Review', token, el('reviewReason').value));
+      el('reviewReason').value = '';
+      message('已讀回 R-02 複核紀錄。');
+    });
+  });
+  const labels = {mine:'我的複訓',team:'編組進度',topics:'全隊通案',admin:'帳號管理'}
+  const out = el('output')
+  let revision = 0
+  function node(tag, text, parent) {
+    const element = document.createElement(tag)
+    element.textContent = text
+    parent.append(element)
+    return element
+  }
+  function action(parent, text, fn) {
+    const button = node('button', text, parent)
+    button.type = 'button'
+    button.onclick = () => perform(button,fn)
+    return button
+  }
+  function mountM4(pages = []) {
+    revision++
+    el('hub').hidden = !pages.length
+    el('views').replaceChildren()
+    el('period').hidden = true
+    out.replaceChildren()
+    for (const page of pages) {
+      const b = action(el('views'),labels[page],()=>loadView(page))
+      b.dataset.view = page
+    }
+  }
+  async function loadView(page) {
+    const key = ++revision
+    el('period').hidden = page !== 'topics'
+    for (const b of el('views').children) b.setAttribute('aria-pressed',String(b.dataset.view===page))
+    out.replaceChildren()
+    message('讀取中…')
+    const filter = page === 'topics' ? {from:el('since').value,to:el('until').value} : {}
+    const result = await $('readM4Page',token,page,filter)
+    if (key !== revision) return
+    message('')
+    node('h2',labels[page],out)
+    if (page === 'admin') return renderAdmin(result)
+    if (!result.rows.length) return node('p','目前沒有符合範圍的資料。',out)
+    if (page === 'topics') {
+      node('p','核定提醒場次 ÷ 已確認演練場次。待確認場次不列入比率。選用日期時排除未填日期的場次。',out)
+      for (const r of result.rows) {
+        const card = node('article','',out)
+        node('h3',r.topic,card)
+        node('strong',r.label,card)
+        node('p','待確認 '+r.unconfirmed+' 場 · 全期缺日期 '+r.undated+' 場',card)
+      }
+      return
+    }
+    if (page === 'team') {
+      for (const g of result.groups) node('strong',g.group+' · '+g.total+' 筆　',out)
+    }
+    for (const r of result.rows) {
+      const card = node('article','',out)
+      node('small',[r.eventId,r.id,r.group].filter(Boolean).join(' ／ '),card)
+      node('h3',r.topic,card)
+      node('p',r.summary,card)
+      if (page === 'mine') {
+        node('p','來源時間　'+r.timecodes.map((t,i)=>'片段 '+(i+1)+'　'+t.from.toFixed(3)+'–'+t.to.toFixed(3)+' 秒').join('、'),card)
+        node('strong','目前為'+(r.retraining.at(-1)?.status ?? '待複訓'),card)
+        historyList(r.retraining,card)
+      } else {
+        if (r.pending) node('strong','待核（唯讀）',node('p','',card))
+        for (const p of r.progress) {
+          node('strong',p.personId+'　目前為'+p.status,r.pending ? node('p','',card) : card)
+          historyList(p.history,card)
+          if (!result.canTrain || r.pending) continue
+          const line = node('div','',card)
+          line.className = 'actions'
+          const select = node('select','',line)
+          select.setAttribute('aria-label',p.personId+' 複訓狀態')
+          for (const status of ['待複訓','進行中','完成']) node('option',status,select)
+          select.value = p.status
+          action(line,'儲存進度',async()=>{
+            await $('saveM4Training',token,{eventId:r.eventId,id:r.id,personId:p.personId,
+              status:select.value,revision:p.history.length})
+            if (revision===key) await loadView('team')
+          })
+        }
+      }
+    }
+  }
+  function historyList(history,parent) {
+    for (const item of history) node('p',stamp(item.at)+'　'+item.status,parent)
+  }
+  function stamp(at) {
+    return new Date(at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})
+  }
+  function renderAdmin({accounts,proposals}) {
+    const key = revision
+    node('p','核對帳號與範圍。提案僅供審核，不會變更目前權限。',out)
+    for (const a of accounts) {
+      const card = node('article','',out)
+      node('strong',a.personId+' · '+(a.active?'啟用':'停用'),card)
+      node('p',a.email+' ／ '+a.role,card)
+      if (a.role==='supervisor') node('p','場次 '+(a.events.join('、')||'無')+' ／ 編組 '+
+        (a.groups===null?'場次內全部':a.groups.join('、')||'無')+' ／ '+(a.canTrain?'可登記進度':'唯讀'),card)
+    }
+    const picker = node('select','',node('label','提案對象',out))
+    for (const a of accounts) node('option',a.personId,picker)
+    const note = node('textarea','',node('label','帳號對照、角色或授權範圍異動原因',out))
+    note.maxLength=200
+    action(out,'登記提案',async()=>{
+      await $('proposeM4Access',token,{personId:picker.value,note:note.value})
+      if (revision===key) await loadView('admin')
+    })
+    node('h3','待審提案（未生效）',out)
+    if (!proposals.length) node('p','目前沒有提案。',out)
+    for (const p of proposals) node('p',[stamp(p.at),p.actor,p.personId,p.note].join(' ／ '),out)
+  }
+  el('period').onsubmit = e=>{
+    e.preventDefault()
+    perform(e.submitter,()=>loadView('topics'))
+  }
+  startPage();
+</script>
+</body>
+</html>
